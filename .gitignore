@@ -28,6 +28,9 @@ yarn-error.log*
 # local env files
 .env*.local
 
+# Firebase Admin service-account files
+/*-firebase-adminsdk-*.json
+
 # local dev data store (when Firestore is not configured)
 /data/seva-local-db.json
 
