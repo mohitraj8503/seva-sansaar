@@ -285,7 +285,7 @@ export const businesses: Business[] = [
     whatsapp: "918345612345",
     verified: true,
     vishwakarma: false,
-    image: "https://images.pexels.com/photos/3796813/pexels-photo-3796813.jpeg?auto=compress&cs=tinysrgb&w=1200",
+    image: "https://images.pexels.com/photos/3938022/pexels-photo-3938022.jpeg?auto=compress&cs=tinysrgb&w=1200",
     description:
       "Interior and exterior painting with eco-friendly paints. Texture and premium finishes available.",
     services: ["Wall Painting", "Texture Work", "Putty & Polish", "Waterproofing", "Stencil Design"],
@@ -389,7 +389,7 @@ export const businesses: Business[] = [
     whatsapp: "919345678123",
     verified: true,
     vishwakarma: false,
-    image: "https://images.pexels.com/photos/3993272/pexels-photo-3993272.jpeg?auto=compress&cs=tinysrgb&w=1200",
+    image: "https://images.pexels.com/photos/12584801/pexels-photo-12584801.jpeg?auto=compress&cs=tinysrgb&w=1200",
     description:
       "Premium salon and grooming services for women and men; home-service slots in Mango and Kadma.",
     services: ["Hair", "Bridal", "Skin care", "Home visit"],

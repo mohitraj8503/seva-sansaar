@@ -15,6 +15,7 @@ const nextConfig = {
   },
   reactStrictMode: true,
   images: {
+    qualities: [75, 80, 85],
     remotePatterns: [
       {
         protocol: "https",

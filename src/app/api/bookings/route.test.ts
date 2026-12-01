@@ -151,4 +151,18 @@ describe("POST /api/bookings payment persistence", () => {
       error: "Booking service is not configured. Please contact support.",
     });
   });
+
+  it("returns a retryable error when Firestore reports a numeric unavailable status", async () => {
+    const { db, documents } = createMemoryFirestore();
+    db.runTransaction.mockRejectedValue(Object.assign(new Error("Firestore unavailable"), { code: 14 }));
+    getAdminDbMock.mockReturnValue(db);
+
+    const response = await POST(request("CASH", "7c719df0-208d-4c54-9c2b-90669a1e11d6"));
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({
+      error: "Booking database is temporarily unavailable. Please try again shortly.",
+    });
+    expect(documents.size).toBe(0);
+  });
 });
