@@ -55,6 +55,32 @@ function recordToHit(
   };
 }
 
+
+function matchesProviderQuery(
+  query: string | undefined,
+  values: Array<string | undefined>
+): boolean {
+  if (!query?.trim()) return true;
+
+  const normalized = query.trim().toLowerCase().replace(/\\s+/g, " ");
+  const haystack = values.filter(Boolean).join(" ").toLowerCase();
+
+  const synonyms: Record<string, string[]> = {
+    "bijli mistri": ["electrician", "electrical", "electric"],
+    "बिजली मिस्त्री": ["electrician", "electrical", "electric"],
+    electrician: ["bijli mistri", "electrical", "electric"],
+    plumber: ["plumbing", "nal mistri"],
+    "nal mistri": ["plumber", "plumbing"],
+    painter: ["painting"],
+    carpenter: ["woodworker"],
+  };
+
+  const alternatives = [normalized, ...(synonyms[normalized] || [])];
+
+  return alternatives.some((term) => haystack.includes(term)) ||
+    normalized.split(" ").every((word) => haystack.includes(word));
+}
+
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
@@ -75,7 +101,7 @@ export async function GET(req: NextRequest) {
     const safeMode: RankingMode = mode === "nearest" ? "nearest" : "recommended";
 
     let warning: string | undefined;
-    if (!isInJamshedpurRegion(lat, lng)) {
+    if (city.toLowerCase() === "jamshedpur" && !isInJamshedpurRegion(lat, lng)) {
       warning = `Location is outside ${city} service boundary. Results use distance from your point.`;
     }
 
@@ -84,15 +110,13 @@ export async function GET(req: NextRequest) {
 
     // Process Seed Businesses
     for (const b of seedBusinesses) {
+      if (b.city !== city) continue;
       if (!b.lat || !b.lng) continue;
       
       // Keyword filter
-      if (q) {
-        const match = b.name.toLowerCase().includes(q) || 
-                      b.category.toLowerCase().includes(q) || 
-                      b.description.toLowerCase().includes(q);
-        if (!match) continue;
-      }
+      if (!matchesProviderQuery(q, [
+        b.name, b.category, b.description, b.locality, b.city, ...b.services
+      ])) continue;
 
       const d = haversineKm(lat, lng, b.lat, b.lng);
       if (d > radiusKm) continue;
@@ -124,17 +148,14 @@ export async function GET(req: NextRequest) {
 
     // Process Registered Businesses
     for (const b of registered) {
-      if (b.status === "rejected") continue;
+      if (b.status !== "approved" || !b.verified) continue;
       const c = coordsFromRecord(b);
       if (!c) continue;
 
       // Keyword filter
-      if (q) {
-        const match = b.name.toLowerCase().includes(q) || 
-                      b.category.toLowerCase().includes(q) || 
-                      b.description.toLowerCase().includes(q);
-        if (!match) continue;
-      }
+      if (!matchesProviderQuery(q, [
+        b.name, b.category, b.description, b.locality, b.city, ...b.services
+      ])) continue;
 
       const d = haversineKm(lat, lng, c.lat, c.lng);
       if (d > radiusKm) continue;

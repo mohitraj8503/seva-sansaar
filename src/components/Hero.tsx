@@ -57,8 +57,10 @@ export default function Hero() {
   const onHeroSearch = (e: FormEvent) => {
     e.preventDefault();
     const q = heroQuery.trim();
-    if (q) router.push(`/search?q=${encodeURIComponent(q)}`);
-    else router.push("/search");
+    const params = new URLSearchParams();
+    if (q) params.set("q", q);
+    params.set("city", selectedCity);
+    router.push(`/search?${params.toString()}`);
   };
 
   return (

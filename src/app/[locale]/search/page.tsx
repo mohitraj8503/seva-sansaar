@@ -34,6 +34,24 @@ const cityOptions = [
     lng: 85.1376,
     wards: ["Kankarbagh", "Rajendra Nagar", "Patliputra", "Danapur"],
   },
+  {
+    name: "Kolkata",
+    lat: 22.5726,
+    lng: 88.3639,
+    wards: [],
+  },
+  {
+    name: "Delhi",
+    lat: 28.6139,
+    lng: 77.2090,
+    wards: [],
+  },
+  {
+    name: "Mumbai",
+    lat: 19.0760,
+    lng: 72.8777,
+    wards: [],
+  },
 ];
 
 
@@ -71,6 +89,7 @@ export default function SearchPage() {
         lng: String(lng),
         radiusKm: "25",
         mode,
+        city,
       });
 
       if (category !== "All") params.set("category", category);
@@ -91,7 +110,7 @@ export default function SearchPage() {
     } finally {
       setLoading(false);
     }
-  }, [lat, lng, category, mode, searchTerm]);
+  }, [lat, lng, category, mode, searchTerm, city]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -101,30 +120,29 @@ export default function SearchPage() {
   }, [fetchNearby]);
 
   useEffect(() => {
-    const q = new URLSearchParams(window.location.search).get("q");
+    const params = new URLSearchParams(window.location.search);
+    const q = params.get("q");
+    const requestedCity = params.get("city");
+
     if (q) setSearchTerm(q);
-  }, []);
 
+    if (requestedCity) {
+      const selectedCity = cityOptions.find(
+        (option) => option.name.toLowerCase() === requestedCity.toLowerCase()
+      );
 
-    useEffect(() => {
-    if (!navigator.geolocation) {
-      return;
+      if (selectedCity) {
+        setCity(selectedCity.name);
+        setWard("All");
+        setLat(selectedCity.lat);
+        setLng(selectedCity.lng);
+        setGeoLabel(selectedCity.name);
+      }
     }
-
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLat(pos.coords.latitude);
-        setLng(pos.coords.longitude);
-        setGeoLabel("Your location");
-      },
-      () => {
-        setGeoLabel("Jamshedpur (default)");
-        setLat(JAMSHEDPUR_REGION.center.lat);
-        setLng(JAMSHEDPUR_REGION.center.lng);
-      },
-      { enableHighAccuracy: true, timeout: 12_000 }
-    );
   }, []);
+
+
+
 
       const filtered = useMemo(() => {
     let list = payload?.results ?? [];
@@ -191,7 +209,7 @@ export default function SearchPage() {
   }, [filtered]);
 
   return (
-    <main className="min-h-screen bg-[#FDFCFB] pb-24 pt-20">
+    <main className="min-h-screen bg-[#FDFCFB] pb-24 pt-32">
       {/* Header Section */}
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="mb-12 flex flex-col gap-8 md:flex-row md:items-end md:justify-between">
