@@ -27,7 +27,12 @@ export function sanitizeText(input: string, maxLength = 500): string {
  * Validate Indian phone number (10 digits, optionally with +91 or 91 prefix).
  */
 export function isValidIndianPhone(phone: string): boolean {
-  const cleaned = phone.replace(/[\s\-\(\)]/g, "").replace(/^(\+?91)/, "");
+  const normalized = phone.replace(/[\s\-\(\)]/g, "");
+  const cleaned = normalized.startsWith("+91")
+    ? normalized.slice(3)
+    : normalized.length === 12 && normalized.startsWith("91")
+      ? normalized.slice(2)
+      : normalized;
   return /^\d{10}$/.test(cleaned);
 }
 
@@ -56,8 +61,8 @@ export function isValidEmail(email: string): boolean {
 export function isValidDate(dateStr: string): boolean {
   const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
   if (!dateRegex.test(dateStr)) return false;
-  const date = new Date(dateStr);
-  return date instanceof Date && !isNaN(date.getTime());
+  const date = new Date(`${dateStr}T00:00:00.000Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === dateStr;
 }
 
 /**

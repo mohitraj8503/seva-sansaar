@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useMemo, useRef, useState } from "react";
 import { 
   CheckCircle2, 
   Loader2, 
@@ -45,6 +45,9 @@ export function BusinessBookingPanel({ businessId, businessName, services }: Pro
   const [service] = useState(services[0] ?? "General Service");
   const [date, setDate] = useState("");
   const [timeSlot, setTimeSlot] = useState(TIME_SLOTS[2]);
+  const [paymentMethod, setPaymentMethod] = useState<"UPI" | "CASH">("UPI");
+  const [savedPaymentMethod, setSavedPaymentMethod] = useState<"UPI" | "CASH">("UPI");
+  const [paymentStatus, setPaymentStatus] = useState<"PENDING" | "PAY_LATER">("PENDING");
   
   // Contact State
   const [userName, setUserName] = useState("");
@@ -56,6 +59,7 @@ export function BusinessBookingPanel({ businessId, businessName, services }: Pro
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const requestAttemptRef = useRef<{ fingerprint: string; key: string } | null>(null);
 
   const minDate = useMemo(() => new Date().toISOString().slice(0, 10), []);
 
@@ -68,38 +72,62 @@ export function BusinessBookingPanel({ businessId, businessName, services }: Pro
     
     setErr(null);
     setLoading(true);
+    const bookingRequest = {
+      guestBooking: true,
+      businessId,
+      businessName,
+      service: `${service} (${selectedPackage?.name ?? "Standard"} Package)`,
+      date,
+      timeSlot,
+      userName,
+      userPhone,
+      address,
+      landmark,
+      amount: selectedPackage?.price ?? 0,
+      paymentMethod,
+    };
+    const fingerprint = JSON.stringify(bookingRequest);
+    if (requestAttemptRef.current?.fingerprint !== fingerprint) {
+      requestAttemptRef.current = { fingerprint, key: window.crypto.randomUUID() };
+    }
+
     try {
       const res = await fetch("/api/bookings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          guestBooking: true,
-          businessId,
-          businessName,
-          service: `${service} (${selectedPackage?.name ?? "Standard"} Package)`,
-          date,
-          timeSlot,
-          userName,
-          userPhone,
-          address,
-          landmark,
-          amount: selectedPackage?.price ?? 0,
+          ...bookingRequest,
+          idempotencyKey: requestAttemptRef.current.key,
         }),
       });
-      const data = (await res.json().catch(() => ({}))) as { id?: string; error?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        id?: string;
+        error?: string;
+        details?: Record<string, string>;
+        paymentMethod?: "UPI" | "CASH";
+        paymentStatus?: "PENDING" | "PAY_LATER";
+      };
       if (!res.ok) {
-        setErr(data.error ?? "Booking failed");
-        setLoading(false);
+        const detailMessage = data.details
+          ? Object.values(data.details).filter(Boolean).join(" ")
+          : "";
+        const retryAfter = res.status === 429 ? Number(res.headers.get("Retry-After")) : 0;
+        const retryMessage = retryAfter > 0 ? ` Please try again in ${retryAfter} seconds.` : "";
+        setErr(`${data.error ?? "Booking failed"}${detailMessage ? ` ${detailMessage}` : ""}${retryMessage}`);
         return;
       }
-      if (data.id) {
-        rememberBookingId(data.id);
-        setDone(data.id);
+      if (!data.id || !data.paymentMethod || !data.paymentStatus) {
+        throw new Error("Booking was saved, but its confirmation could not be read. Contact support before retrying.");
       }
-    } catch {
-      setErr("Network error");
+      rememberBookingId(data.id);
+      setSavedPaymentMethod(data.paymentMethod);
+      setPaymentStatus(data.paymentStatus);
+      setDone(data.id);
+    } catch (submitError) {
+      setErr(submitError instanceof Error ? submitError.message : "Network error. Please try again.");
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   const nextStep = () => {
@@ -114,10 +142,19 @@ export function BusinessBookingPanel({ businessId, businessName, services }: Pro
         <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-emerald-500 text-white shadow-lg shadow-emerald-200">
           <CheckCircle2 size={40} />
         </div>
-        <h3 className="text-2xl font-black text-navy uppercase tracking-tight">Booking Confirmed!</h3>
-        <p className="mt-2 text-gray-500 font-medium leading-relaxed">Your professional is scheduled to arrive on <span className="text-navy font-bold">{date} at {timeSlot}</span>.</p>
+        <h3 className="text-2xl font-black text-navy uppercase tracking-tight">Booking Request Received</h3>
+        <p className="mt-2 text-gray-500 font-medium leading-relaxed">Your booking request is for <span className="text-navy font-bold">{date} at {timeSlot}</span>.</p>
         <div className="mt-8 rounded-2xl bg-gray-50 border border-gray-100 p-4 text-xs font-bold text-navy uppercase tracking-[0.2em]">
           Booking ID: {done}
+        </div>
+        <div className="mt-4 rounded-2xl border border-gray-100 bg-white p-4 text-left text-xs font-bold uppercase tracking-wider text-gray-600">
+          <p>Payment method: <span className="text-navy">{savedPaymentMethod === "UPI" ? "UPI / GPay" : "Cash (Post)"}</span></p>
+          <p className="mt-2">Payment status: <span className="text-amber-700">{paymentStatus}</span></p>
+          {savedPaymentMethod === "UPI" && (
+            <p className="mt-2 font-medium normal-case tracking-normal text-gray-500">
+              UPI payment is not available yet. No payment has been charged; your booking is saved with payment pending.
+            </p>
+          )}
         </div>
         <button 
           onClick={() => window.location.href = `/search`}
@@ -323,15 +360,36 @@ export function BusinessBookingPanel({ businessId, businessName, services }: Pro
                  <div className="space-y-4">
                    <p className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-400 ml-4">Payment Mode</p>
                    <div className="grid grid-cols-2 gap-4">
-                      <button type="button" className="flex items-center gap-3 rounded-2xl border-2 border-navy bg-navy/5 p-5 text-left">
-                         <div className="h-4 w-4 rounded-full border-4 border-navy bg-white" />
-                         <span className="text-[10px] font-black uppercase tracking-widest text-navy">UPI / GPAY</span>
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={paymentMethod === "UPI"}
+                        onClick={() => setPaymentMethod("UPI")}
+                        className={`flex items-center gap-3 rounded-2xl border-2 p-5 text-left transition ${
+                          paymentMethod === "UPI" ? "border-navy bg-navy/5" : "border-gray-100 bg-white hover:border-navy/30"
+                        }`}
+                      >
+                         <div className={`h-4 w-4 rounded-full border-4 bg-white ${paymentMethod === "UPI" ? "border-navy" : "border-gray-300"}`} />
+                         <span className={`text-[10px] font-black uppercase tracking-widest ${paymentMethod === "UPI" ? "text-navy" : "text-gray-500"}`}>UPI / GPAY</span>
                       </button>
-                      <button type="button" className="flex items-center gap-3 rounded-2xl border border-gray-100 bg-white p-5 text-left opacity-50">
-                         <div className="h-4 w-4 rounded-full border border-gray-400" />
-                         <span className="text-[10px] font-black uppercase tracking-widest text-gray-400">CASH (POST)</span>
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={paymentMethod === "CASH"}
+                        onClick={() => setPaymentMethod("CASH")}
+                        className={`flex items-center gap-3 rounded-2xl border-2 p-5 text-left transition ${
+                          paymentMethod === "CASH" ? "border-navy bg-navy/5" : "border-gray-100 bg-white hover:border-navy/30"
+                        }`}
+                      >
+                         <div className={`h-4 w-4 rounded-full border-4 bg-white ${paymentMethod === "CASH" ? "border-navy" : "border-gray-300"}`} />
+                         <span className={`text-[10px] font-black uppercase tracking-widest ${paymentMethod === "CASH" ? "text-navy" : "text-gray-500"}`}>CASH (POST)</span>
                       </button>
                    </div>
+                   {paymentMethod === "UPI" && (
+                     <p className="text-center text-xs leading-relaxed text-gray-500">
+                       UPI / GPay payment is not yet connected. The booking will be saved with payment pending; you will not be charged here.
+                     </p>
+                   )}
                  </div>
               </div>
             )}
@@ -352,7 +410,7 @@ export function BusinessBookingPanel({ businessId, businessName, services }: Pro
               <Loader2 className="animate-spin" size={24} />
             ) : (
               <>
-                {step === 4 ? "Complete Payment" : "Continue"}
+                {step === 4 ? "Confirm Booking" : "Continue"}
                 <ChevronRight size={18} />
               </>
             )}
